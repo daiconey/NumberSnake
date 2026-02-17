@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ナンバースネーク - 計算パズル</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700&family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background-color: #f0f9ff;
+            touch-action: manipulation;
+            overflow-x: hidden;
+        }
+        /* 入力フィールド */
+        .num-input {
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            font-size: 1.25rem;
+            font-weight: bold;
+            border: 2px solid #cbd5e1;
+            border-radius: 0.5rem;
+            background-color: white;
+            color: #334155;
+            transition: all 0.2s;
+            -moz-appearance: textfield;
+            caret-color: #3b82f6;
+        }
+        .num-input:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.3);
+            z-index: 10;
+            transform: scale(1.05);
+        }
+        .num-input.correct {
+            background-color: #dcfce7;
+            border-color: #22c55e;
+            color: #15803d;
+        }
+        .num-input.wrong {
+            background-color: #fee2e2;
+            border-color: #ef4444;
+            color: #b91c1c;
+            animation: shake 0.3s;
+        }
+        .cell-box {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            50% { transform: translateX(4px); }
+            75% { transform: translateX(-4px); }
+            100% { transform: translateX(0); }
+        }
+        #confetti-canvas {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 100;
+        }
+        /* スタート画面オーバーレイ */
+        #start-screen {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(5px);
+        }
+        .retro-text {
+            font-family: 'Press Start 2P', cursive; /* 8bit font fallback */
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center py-6 px-4 relative">
+
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- Start Screen Overlay -->
+    <div id="start-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center p-4">
+        <h1 class="text-4xl md:text-6xl font-bold text-slate-800 mb-2 drop-shadow-md text-center">ナンバースネーク</h1>
+        <p class="text-slate-500 mb-8 font-bold">計算の鎖をつなげよう！</p>
+
+        <div class="bg-white p-6 rounded-2xl shadow-xl border-4 border-blue-100 max-w-md w-full space-y-6">
+            <!-- Difficulty -->
+            <div>
+                <label class="block text-slate-600 font-bold mb-2">難易度</label>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="setDifficulty('easy')" class="diff-btn bg-slate-100 hover:bg-green-100 text-slate-600 font-bold py-3 rounded-lg border-2 border-transparent transition" data-val="easy">かんたん</button>
+                    <button onclick="setDifficulty('normal')" class="diff-btn bg-blue-500 text-white font-bold py-3 rounded-lg border-2 border-blue-600 shadow-md transition" data-val="normal">ふつう</button>
+                    <button onclick="setDifficulty('hard')" class="diff-btn bg-slate-100 hover:bg-red-100 text-slate-600 font-bold py-3 rounded-lg border-2 border-transparent transition" data-val="hard">むずかしい</button>
+                </div>
+            </div>
+
+            <!-- Block Count -->
+            <div>
+                <label class="block text-slate-600 font-bold mb-2">長さ (ブロック数)</label>
+                <input type="range" id="block-slider" min="2" max="5" value="3" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-500">
+                <div class="flex justify-between text-xs text-slate-400 mt-1 font-bold">
+                    <span>2</span><span>3</span><span>4</span><span>5</span>
+                </div>
+            </div>
+
+            <!-- BGM Toggle -->
+            <div class="flex items-center justify-between bg-slate-50 p-3 rounded-lg border border-slate-200">
+                <span class="font-bold text-slate-600 flex items-center gap-2">
+                    <span>🎵</span> BGM (8bit)
+                </span>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="bgm-toggle" class="sr-only peer">
+                    <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-500"></div>
+                </label>
+            </div>
+
+            <button onclick="startGameSequence()" class="w-full bg-blue-500 hover:bg-blue-600 text-white text-xl font-bold py-4 rounded-xl shadow-lg transform transition active:scale-95 border-b-4 border-blue-700">
+                スタート！
+            </button>
+        </div>
+    </div>
+
+    <!-- Countdown Overlay -->
+    <div id="countdown-overlay" class="fixed inset-0 z-[60] flex items-center justify-center bg-white/80 hidden pointer-events-none">
+        <div id="countdown-text" class="text-8xl md:text-9xl font-black text-blue-500 drop-shadow-xl scale-0 transition-transform duration-200">3</div>
+    </div>
+
+    <!-- Main Game UI -->
+    <header class="text-center mb-6 max-w-2xl w-full flex justify-between items-center px-2">
+        <h1 class="text-xl md:text-2xl font-bold text-slate-700">ナンバースネーク</h1>
+        <div class="flex items-center gap-3">
+             <div class="text-slate-500 text-xs font-bold text-right hidden sm:block">
+                <div>SCORE: <span id="score-display">0</span></div>
+                <div>HIGH: <span id="high-score">0</span></div>
+            </div>
+            <div class="bg-slate-800 text-green-400 font-mono text-xl px-4 py-2 rounded-lg border-2 border-slate-600 shadow-inner">
+                <span id="timer">00:00</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Game Board -->
+    <div id="game-container" class="w-full max-w-5xl flex flex-col items-center pb-24">
+        <!-- Puzzles injected here -->
+    </div>
+
+    <!-- Footer Controls -->
+    <div class="fixed bottom-6 z-40 flex gap-4">
+        <button onclick="showStartScreen()" class="bg-white text-slate-500 font-bold py-3 px-6 rounded-full shadow-lg border border-slate-200 hover:bg-slate-50">
+            設定へ
+        </button>
+        <button onclick="checkAnswers()" class="group relative bg-green-500 hover:bg-green-600 text-white text-xl font-bold py-3 px-10 rounded-full shadow-xl transition transform active:scale-95 border-4 border-white ring-4 ring-green-100">
+            答え合わせ
+            <span class="absolute -top-2 -right-2 bg-red-500 text-white text-xs px-2 py-1 rounded-full hidden" id="mistake-badge">0</span>
+        </button>
+    </div>
+
+    <!-- Success Modal -->
+    <div id="success-modal" class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 hidden backdrop-blur-sm">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full mx-4 text-center shadow-2xl border-4 border-white ring-4 ring-blue-100">
+            <div class="text-6xl mb-2 animate-bounce">🎉</div>
+            <h2 class="text-3xl font-bold text-slate-800 mb-1">CLEAR!</h2>
+            <div id="perfect-badge" class="hidden inline-block bg-yellow-400 text-white text-xs font-bold px-3 py-1 rounded-full mb-4">PERFECT!!</div>
+            
+            <div class="bg-slate-50 rounded-xl p-4 mb-6 space-y-2">
+                <div class="flex justify-between text-slate-600">
+                    <span>タイム</span><span id="final-time" class="font-bold font-mono">00:00</span>
+                </div>
+                <div class="flex justify-between text-slate-600">
+                    <span>ミス</span><span id="final-mistakes" class="font-bold text-red-500">0</span>
+                </div>
+                <div class="h-px bg-slate-200 my-2"></div>
+                <div class="flex justify-between items-end">
+                    <span class="text-slate-600 font-bold">スコア</span>
+                    <span id="final-score" class="text-3xl font-black text-blue-600 leading-none">0</span>
+                </div>
+            </div>
+
+            <button onclick="closeModal(); startGameSequence()" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-6 rounded-xl transition shadow-md">
+                次の問題へ
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- Game State ---
+        let timerInterval;
+        let startTime;
+        let isGameRunning = false;
+        let currentSolution = {}; 
+        let mistakeCount = 0;
+        let selectedDifficulty = 'normal';
+        let audioContext = null;
+        let bgmOscillators = [];
+        let isBgmPlaying = false;
+
+        // Config
+        const CONFIG = {
+            easy: { max: 10, baseScore: 1000 },
+            normal: { max: 30, baseScore: 2000 },
+            hard: { max: 99, baseScore: 3000 }
+        };
+
+        const OPERATORS = ['+', '-', '×', '÷'];
+
+        // --- Audio System (Simple 8-bit synth) ---
+        function initAudio() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playSound(type) {
+            if (!audioContext) return;
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+
+            const now = audioContext.currentTime;
+            
+            if (type === 'correct') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(660, now);
+                osc.frequency.setValueAtTime(880, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(100, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'count') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(440, now);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'start') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(880, now);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            } else if (type === 'type') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(600, now);
+                gain.gain.setValueAtTime(0.05, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                osc.start(now);
+                osc.stop(now + 0.05);
+            }
+        }
+
+        function toggleBGM(enable) {
+            initAudio();
+            if (enable) {
+                if (!isBgmPlaying) startBGM();
+            } else {
+                stopBGM();
+            }
+        }
+
+        function startBGM() {
+            if (isBgmPlaying) return;
+            isBgmPlaying = true;
+            
+            const notes = [261.63, 329.63, 392.00, 523.25, 392.00, 329.63]; 
+            let noteIndex = 0;
+            
+            function playNextNote() {
+                if (!isBgmPlaying) return;
+                const osc = audioContext.createOscillator();
+                const gain = audioContext.createGain();
+                osc.type = 'triangle'; 
+                osc.connect(gain);
+                gain.connect(audioContext.destination);
+                
+                const now = audioContext.currentTime;
+                osc.frequency.value = notes[noteIndex];
+                gain.gain.value = 0.03; 
+                
+                osc.start(now);
+                osc.stop(now + 0.2);
+                
+                noteIndex = (noteIndex + 1) % notes.length;
+                setTimeout(playNextNote, 200);
+            }
+            playNextNote();
+        }
+
+        function stopBGM() {
+            isBgmPlaying = false;
+        }
+
+        // --- UI Control ---
+        function setDifficulty(level) {
+            selectedDifficulty = level;
+            document.querySelectorAll('.diff-btn').forEach(btn => {
+                if(btn.dataset.val === level) {
+                    btn.classList.remove('bg-slate-100', 'text-slate-600', 'hover:bg-green-100', 'hover:bg-red-100');
+                    btn.classList.add('bg-blue-500', 'text-white', 'border-blue-600', 'shadow-md');
+                } else {
+                    btn.classList.add('bg-slate-100', 'text-slate-600');
+                    btn.classList.remove('bg-blue-500', 'text-white', 'border-blue-600', 'shadow-md');
+                }
+            });
+        }
+
+        function showStartScreen() {
+            document.getElementById('start-screen').classList.remove('hidden');
+            stopTimer();
+            stopBGM();
+        }
+
+        function startGameSequence() {
+            initAudio();
+            const blockCount = parseInt(document.getElementById('block-slider').value);
+            const useBGM = document.getElementById('bgm-toggle').checked;
+            
+            document.getElementById('start-screen').classList.add('hidden');
+            
+            initGame(blockCount);
+            
+            const overlay = document.getElementById('countdown-overlay');
+            const text = document.getElementById('countdown-text');
+            overlay.classList.remove('hidden');
+            
+            let count = 3;
+            text.innerText = count;
+            text.style.transform = "scale(1)";
+            playSound('count');
+
+            const intv = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    text.style.transform = "scale(0.5)"; 
+                    setTimeout(() => { text.style.transform = "scale(1)"; text.innerText = count; playSound('count'); }, 50);
+                } else if (count === 0) {
+                    text.innerText = "GO!";
+                    text.style.transform = "scale(1.5)";
+                    playSound('start');
+                } else {
+                    clearInterval(intv);
+                    overlay.classList.add('hidden');
+                    startTimer();
+                    isGameRunning = true;
+                    if (useBGM) toggleBGM(true);
+                    const first = document.querySelector('input');
+                    if(first) first.focus();
+                }
+            }, 800);
+        }
+
+        // --- Math Logic ---
+        function getRandomInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        function calculate(a, b, op) {
+            switch(op) {
+                case '+': return a + b;
+                case '-': return a - b;
+                case '×': return a * b;
+                case '÷': return b === 0 ? Infinity : a / b;
+            }
+            return 0;
+        }
+
+        function reverseCalc(result, knownOperand, op, knownIsFirst) {
+            switch(op) {
+                case '+': return result - knownOperand;
+                case '-': return knownIsFirst ? knownOperand - result : result + knownOperand;
+                case '×': return result / knownOperand;
+                case '÷': return knownIsFirst ? knownOperand / result : result * knownOperand;
+            }
+            return 0;
+        }
+
+        function generateBlock(startNumber, maxVal) {
+            let attempts = 0;
+            while(attempts < 1000) {
+                attempts++;
+                let TL = startNumber !== null ? startNumber : getRandomInt(1, maxVal);
+                
+                let ops = [
+                    OPERATORS[getRandomInt(0, 3)], 
+                    OPERATORS[getRandomInt(0, 3)], 
+                    OPERATORS[getRandomInt(0, 3)], 
+                    OPERATORS[getRandomInt(0, 3)] 
+                ];
+
+                let TM = getRandomInt(1, Math.min(20, maxVal));
+                let LM = getRandomInt(1, Math.min(20, maxVal));
+                
+                let TR = calculate(TL, TM, ops[0]);
+                let BL = calculate(TL, LM, ops[1]);
+                if(!isValid(TR, maxVal) || !isValid(BL, maxVal)) continue;
+
+                let RM = getRandomInt(1, Math.min(20, maxVal));
+                let BR = calculate(TR, RM, ops[2]);
+                if(!isValid(BR, maxVal)) continue;
+
+                let BM = reverseCalc(BR, BL, ops[3], true);
+
+                if (!Number.isInteger(BM)) continue;
+                if (!isValid(BM, maxVal)) continue;
+                
+                return { TL, TM, TR, LM, RM, BL, BM, BR, ops };
+            }
+            return { TL: 10, TM: 5, TR: 15, LM: 2, RM: 3, BL: 12, BM: 33, BR: 45, ops: ['+', '+', '×', '+'] };
+        }
+
+        function isValid(num, max) {
+            return Number.isInteger(num) && num > 0 && num <= max * 2;
+        }
+
+        // --- Board Rendering ---
+        function initGame(blockCount) {
+            mistakeCount = 0;
+            currentSolution = {};
+            document.getElementById('timer').innerText = "00:00";
+            document.getElementById('mistake-badge').classList.add('hidden');
+            
+            const key = `snake_high_${selectedDifficulty}`;
+            document.getElementById('high-score').innerText = localStorage.getItem(key) || 0;
+
+            const config = CONFIG[selectedDifficulty];
+            const container = document.getElementById('game-container');
+            container.innerHTML = ''; 
+
+            const boardWrapper = document.createElement('div');
+            boardWrapper.className = "flex flex-wrap justify-center items-start gap-4 md:gap-2 p-2";
+            container.appendChild(boardWrapper);
+
+            let lastCorner = null; 
+
+            for (let i = 0; i < blockCount; i++) {
+                const blockData = generateBlock(lastCorner, config.max);
+                const blockEl = createBlockHTML(blockData, i, blockCount);
+                boardWrapper.appendChild(blockEl);
+
+                if (i < blockCount - 1) {
+                    const arrow = document.createElement('div');
+                    arrow.className = "self-center text-slate-300 text-4xl font-black py-2 px-2 select-none";
+                    arrow.innerHTML = `<span class="hidden md:inline">➔</span><span class="md:hidden">⬇</span>`;
+                    boardWrapper.appendChild(arrow);
+                }
+                lastCorner = blockData.BR;
+            }
+        }
+
+        function createBlockHTML(data, index, total) {
+            // Masking Logic
+            let inputs = new Set();
+            
+            // 必ず答えを隠して計算させる
+            inputs.add('TR');
+            inputs.add('BL');
+            inputs.add('BR');
+
+            // 修正ポイント:
+            // 合流地点の計算に必要なRMとBMのうち、
+            // 「必ず片方だけ」を隠すように変更しました。
+            // 両方隠すと計算不能になり、両方見せると簡単すぎるためです。
+            if (Math.random() > 0.5) {
+                inputs.add('RM'); // RMを隠す（BMは見せる）
+            } else {
+                inputs.add('BM'); // BMを隠す（RMは見せる）
+            }
+
+            const wrap = document.createElement('div');
+            wrap.className = "bg-white p-3 rounded-xl shadow-lg border-2 border-slate-200 relative transition hover:border-blue-300 hover:shadow-xl";
+            wrap.innerHTML = `<div class="grid grid-cols-5 grid-rows-5 gap-1 w-[260px] h-[260px]"></div>`;
+            const grid = wrap.firstChild;
+
+            const layout = [
+                {r:1, c:1, k:'TL'}, {r:1, c:2, val:data.ops[0], type:'op'}, {r:1, c:3, k:'TM'}, {r:1, c:4, val:'=', type:'eq'}, {r:1, c:5, k:'TR'},
+                {r:2, c:1, val:data.ops[1], type:'op'}, {r:2, c:2, type:'empty'}, {r:2, c:3, type:'empty'}, {r:2, c:4, type:'empty'}, {r:2, c:5, val:data.ops[2], type:'op'},
+                {r:3, c:1, k:'LM'}, {r:3, c:2, type:'empty'}, {r:3, c:3, type:'middle'}, {r:3, c:4, type:'empty'}, {r:3, c:5, k:'RM'},
+                {r:4, c:1, val:'=', type:'eq'}, {r:4, c:2, type:'empty'}, {r:4, c:3, type:'empty'}, {r:4, c:4, type:'empty'}, {r:4, c:5, val:'=', type:'eq'},
+                {r:5, c:1, k:'BL'}, {r:5, c:2, val:data.ops[3], type:'op'}, {r:5, c:3, k:'BM'}, {r:5, c:4, val:'=', type:'eq'}, {r:5, c:5, k:'BR'},
+            ];
+
+            const map = {
+                'TL': data.TL, 'TM': data.TM, 'TR': data.TR,
+                'LM': data.LM, 'RM': data.RM,
+                'BL': data.BL, 'BM': data.BM, 'BR': data.BR
+            };
+
+            layout.forEach(item => {
+                const cell = document.createElement('div');
+                cell.className = "cell-box text-lg font-bold rounded relative select-none";
+                cell.style.gridRow = item.r;
+                cell.style.gridColumn = item.c;
+
+                if (item.type === 'middle') {
+                    cell.innerHTML = `<span class="text-slate-200 text-4xl font-black opacity-30">${index+1}</span>`;
+                } else if (item.type === 'op' || item.type === 'eq') {
+                    cell.textContent = item.val;
+                    cell.classList.add('text-slate-400', 'font-mono');
+                    if(item.type === 'op') cell.classList.add('bg-slate-50', 'rounded-full', 'w-8', 'h-8', 'self-center', 'justify-self-center');
+                } else if (item.k) {
+                    const val = map[item.k];
+                    const inputId = `cell-${index}-${item.k}`;
+                    
+                    let isInput = inputs.has(item.k);
+                    
+                    if (index > 0 && item.k === 'TL') {
+                        isInput = false; 
+                    }
+
+                    if (isInput) {
+                        currentSolution[inputId] = val;
+                        const inp = document.createElement('input');
+                        inp.type = "tel";
+                        inp.className = "num-input";
+                        inp.id = inputId;
+                        inp.dataset.answer = val;
+                        inp.addEventListener('keydown', handleKeyNavigation);
+                        inp.addEventListener('input', () => playSound('type'));
+                        cell.appendChild(inp);
+                    } else {
+                        cell.textContent = val;
+                        cell.classList.add('bg-slate-100', 'border', 'border-slate-200', 'text-slate-600');
+                        
+                        if (index > 0 && item.k === 'TL') {
+                            cell.classList.remove('bg-slate-100', 'border-slate-200');
+                            cell.classList.add('bg-amber-100', 'border-amber-300', 'text-amber-800', 'shadow-sm');
+                        }
+                        if (index < total-1 && item.k === 'BR') {
+                             cell.classList.add('bg-amber-50', 'text-amber-700');
+                        }
+                    }
+                }
+                grid.appendChild(cell);
+            });
+            return wrap;
+        }
+
+        // --- Keyboard Nav ---
+        function handleKeyNavigation(e) {
+            const currentInput = e.target;
+            if (e.key === "Enter") {
+                const inputs = Array.from(document.querySelectorAll('.num-input'));
+                const idx = inputs.indexOf(currentInput);
+                if (idx > -1 && idx < inputs.length - 1) inputs[idx + 1].focus();
+                else checkAnswers();
+                return;
+            }
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                e.preventDefault();
+                moveFocus(currentInput, e.key);
+            }
+        }
+
+        function moveFocus(current, dir) {
+             const inputs = Array.from(document.querySelectorAll('.num-input'));
+             const rect = current.getBoundingClientRect();
+             const cx = rect.left + rect.width/2;
+             const cy = rect.top + rect.height/2;
+             
+             let best = null, minDist = Infinity;
+             inputs.forEach(inp => {
+                 if(inp === current) return;
+                 const r = inp.getBoundingClientRect();
+                 const icx = r.left + r.width/2;
+                 const icy = r.top + r.height/2;
+                 const dx = icx - cx;
+                 const dy = icy - cy;
+                 
+                 let dist = Infinity, valid = false;
+                 if (dir === 'ArrowUp' && dy < -10) { dist = dy*dy + dx*dx*4; valid = true; }
+                 if (dir === 'ArrowDown' && dy > 10) { dist = dy*dy + dx*dx*4; valid = true; }
+                 if (dir === 'ArrowLeft' && dx < -10) { dist = dx*dx + dy*dy*4; valid = true; }
+                 if (dir === 'ArrowRight' && dx > 10) { dist = dx*dx + dy*dy*4; valid = true; }
+                 
+                 if(valid && dist < minDist) { minDist = dist; best = inp; }
+             });
+             if(best) best.focus();
+        }
+
+        function startTimer() {
+            startTime = Date.now();
+            timerInterval = setInterval(() => {
+                const diff = Math.floor((Date.now() - startTime) / 1000);
+                const m = Math.floor(diff / 60).toString().padStart(2, '0');
+                const s = (diff % 60).toString().padStart(2, '0');
+                document.getElementById('timer').innerText = `${m}:${s}`;
+            }, 1000);
+        }
+        function stopTimer() { clearInterval(timerInterval); }
+
+        function checkAnswers() {
+            const inputs = document.querySelectorAll('.num-input');
+            let allCorrect = true;
+            let currentMistakes = 0;
+
+            inputs.forEach(inp => {
+                const val = parseInt(inp.value);
+                const correctVal = parseInt(inp.dataset.answer);
+                if (isNaN(val) || val !== correctVal) {
+                    allCorrect = false;
+                    inp.classList.add('wrong');
+                    inp.classList.remove('correct');
+                    currentMistakes++;
+                } else {
+                    inp.classList.add('correct');
+                    inp.classList.remove('wrong');
+                }
+            });
+
+            if (currentMistakes > 0) {
+                mistakeCount += currentMistakes;
+                document.getElementById('mistake-badge').innerText = mistakeCount;
+                document.getElementById('mistake-badge').classList.remove('hidden');
+                playSound('wrong');
+            } else if (allCorrect) {
+                playSound('correct'); 
+            }
+
+            if (allCorrect && isGameRunning) {
+                gameWin();
+            }
+        }
+
+        function gameWin() {
+            stopTimer();
+            isGameRunning = false;
+            playSound('correct');
+            
+            const timeSec = Math.floor((Date.now() - startTime) / 1000);
+            const base = CONFIG[selectedDifficulty].baseScore * parseInt(document.getElementById('block-slider').value);
+            let score = Math.max(0, base - (timeSec * 10) - (mistakeCount * 300));
+
+            document.getElementById('final-time').innerText = document.getElementById('timer').innerText;
+            document.getElementById('final-mistakes').innerText = mistakeCount;
+            document.getElementById('final-score').innerText = score;
+            
+            document.getElementById('perfect-badge').classList.toggle('hidden', mistakeCount > 0);
+            document.getElementById('success-modal').classList.remove('hidden');
+
+            const key = `snake_high_${selectedDifficulty}`;
+            const oldHigh = parseInt(localStorage.getItem(key)||0);
+            if(score > oldHigh) {
+                localStorage.setItem(key, score);
+            }
+
+            fireConfetti();
+        }
+
+        function closeModal() {
+            document.getElementById('success-modal').classList.add('hidden');
+            showStartScreen();
+        }
+
+        function fireConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            const particles = Array.from({length: 150}, () => ({
+                x: canvas.width/2, y: canvas.height/2,
+                vx: (Math.random()-0.5)*20, vy: (Math.random()-0.5)*20,
+                color: `hsl(${Math.random()*360}, 70%, 50%)`,
+                w: Math.random()*10+5, h: Math.random()*10+5,
+                rot: Math.random()*360
+            }));
+            
+            function update() {
+                ctx.clearRect(0,0,canvas.width,canvas.height);
+                let active = false;
+                particles.forEach(p => {
+                    p.x+=p.vx; p.y+=p.vy; p.vy+=0.5; p.rot+=5;
+                    if(p.y < canvas.height) active=true;
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate(p.rot*Math.PI/180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+                    ctx.restore();
+                });
+                if(active) requestAnimationFrame(update);
+            }
+            update();
+        }
+
+        showStartScreen();
+
+    </script>
+</body>
+</html>
